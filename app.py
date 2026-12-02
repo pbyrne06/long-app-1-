@@ -7,7 +7,7 @@ import plotly.graph_objects as go
 st.set_page_config(layout="wide", page_title="Global Multi-Sector Alpha Matrix")
 
 # Custom CSS Styling
-st.markdown(""""
+st.markdown('''
 <style>
     .reportview-container {
         background: #f8f9fa;
@@ -20,11 +20,11 @@ st.markdown(""""
         box-shadow: 0 1px 3px rgba(0,0,0,0.1);
     }
 </style>
-"""", unsafe_allow_html=True)
+''', unsafe_allow_html=True)
 
 st.title("🏛️ Global Multi-Sector Benchmarking Dashboard")
-st.markdown(""""This platform implements visual market intelligence models inspired by **CB Insights** and **StockAnalysis.com** 
-using real financial statements fetched from Yahoo Finance. It evaluates 110 major companies across all 11 GICS sectors.""")
+st.markdown('''This platform implements visual market intelligence models inspired by **CB Insights** and **StockAnalysis.com** 
+using real financial statements fetched from Yahoo Finance. It evaluates 110 major companies across all 11 GICS sectors.''')
 
 # Load Data
 @st.cache_data
@@ -72,8 +72,8 @@ try:
 
     with tab1:
         st.subheader("Sector-Relative Deviation & Percentile Screen")
-        st.markdown(""""Since capital structure and margins vary vastly between GICS sectors (e.g. Utilities vs Tech), 
-        raw values are normalized using **Sector Z-Scores** to show how many standard deviations ($s$) a stock is relative to peers.""")
+        st.markdown('''Since capital structure and margins vary vastly between GICS sectors (e.g. Utilities vs Tech), 
+        raw values are normalized using **Sector Z-Scores** to show how many standard deviations ($s$) a stock is relative to peers.''')
 
         df_z = df_uni.copy()
         for sec in all_sectors:
@@ -93,8 +93,8 @@ try:
             display_df[sel_cols].style.format({
                 "EBIT_TEV": "{:.2%}",
                 "FCF_Yield": "{:.2%}",
-                "EBIT_TEV_Z": "{:+.2f}σ",
-                "FCF_Yield_Z": "{:+.2f}σ"
+                "EBIT_TEV_Z": "{:+.2f}\u03c3",
+                "FCF_Yield_Z": "{:+.2f}\u03c3"
             }).background_gradient(subset=["EBIT_TEV_Z", "FCF_Yield_Z"], cmap="RdYlGn")
         )
 
