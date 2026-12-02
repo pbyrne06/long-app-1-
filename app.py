@@ -6,8 +6,8 @@ import plotly.graph_objects as go
 
 st.set_page_config(layout="wide", page_title="Global Multi-Sector Alpha Matrix")
 
-# Custom CSS Styling
-st.markdown('''
+# Custom CSS Styling (Fixed Triple Quotes)
+st.markdown(""""
 <style>
     .reportview-container {
         background: #f8f9fa;
@@ -20,11 +20,11 @@ st.markdown('''
         box-shadow: 0 1px 3px rgba(0,0,0,0.1);
     }
 </style>
-''', unsafe_allow_html=True)
+"""", unsafe_allow_html=True)
 
 st.title("🏛️ Global Multi-Sector Benchmarking Dashboard")
-st.markdown('''This platform implements visual market intelligence models inspired by **CB Insights** and **StockAnalysis.com** 
-using real financial statements fetched from Yahoo Finance. It evaluates 110 major companies across all 11 GICS sectors.''')
+st.markdown(""""This platform implements visual market intelligence models inspired by **CB Insights** and **StockAnalysis.com** 
+using real financial statements fetched from Yahoo Finance. It evaluates 110 major companies across all 11 GICS sectors.""")
 
 # Load Data
 @st.cache_data
@@ -72,8 +72,8 @@ try:
 
     with tab1:
         st.subheader("Sector-Relative Deviation & Percentile Screen")
-        st.markdown('''Since capital structure and margins vary vastly between GICS sectors (e.g. Utilities vs Tech), 
-        raw values are normalized using **Sector Z-Scores** to show how many standard deviations ($s$) a stock is relative to peers.''')
+        st.markdown(""""Since capital structure and margins vary vastly between GICS sectors (e.g. Utilities vs Tech), 
+        raw values are normalized using **Sector Z-Scores** to show how many standard deviations ($s$) a stock is relative to peers.""")
 
         df_z = df_uni.copy()
         for sec in all_sectors:
@@ -104,7 +104,7 @@ try:
         def get_badges(row):
             badges = []
             if pd.notna(row["M_Score"]):
-                if row["M_Score" ]> -1.78:
+                if row["M_Score"] > -1.78:
                     badges.append("🔴 High Manipulation Risk")
                 else:
                     badges.append("🟢 Safe Accruals")
@@ -151,8 +151,8 @@ try:
             peers_list = sorted(df_uni["Ticker"].unique())
             ticker_b = st.selectbox("Benchmark Peer (Comparison Stock)", peers_list, index=min(1, len(peers_list)-1))
 
-        row_a = df_uni[df_uni["Ticker"] == ticker_a].iloc[0]
-        row_b = df_uni[df_uni["Ticker"] == ticker_b].iloc[0]
+        row_a = df_uni[df_uni["Ticker" ]== ticker_a].iloc[0]
+        row_b = df_uni[df_uni["Ticker" ]== ticker_b].iloc[0]
 
         comp_data = {
             "Metric": ["Company Name", "GICS Sector", "Piotroski F-Score (1-9)", "Beneish M-Score", "EBIT/TEV Yield", "FCF Yield", "Historical ROA (Avg)"],
