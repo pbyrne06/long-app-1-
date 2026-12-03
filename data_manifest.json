@@ -1,0 +1,16 @@
+{
+  "source": "Yahoo Finance (yfinance)",
+  "yfinance_version": "0.2.66",
+  "built_utc": "2026-12-03 20:01",
+  "n_companies": 15,
+  "n_company_years": 45,
+  "price_last_date": "2026-12-03",
+  "lag_days": 90,
+  "formation_years": [
+    2024,
+    2025,
+    2026
+  ],
+  "failed_tickers": [],
+  "simulated": false
+}
