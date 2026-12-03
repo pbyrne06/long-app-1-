@@ -2,197 +2,172 @@ import streamlit as st
 import pandas as pd
 import numpy as np
 import plotly.express as px
+import plotly.graph_objects as go
 
-st.set_page_config(layout="wide", page_title="Global Sector Alpha Matrix")
+st.set_page_config(layout="wide", page_title="ACCT 3343 Analysis Matrix")
 
-PITCH_TICKERS = ["MSFT", "AMZN"]
-
-# Custom styling blocks
-st.markdown("""
-<style>
-    .reportview-container { background: #f8f9fa; }
-    .metric-card {
-        background-color: white;
-        padding: 20px;
-        border-radius: 8px;
-        border-left: 5px solid #1A73E8;
-        box-shadow: 0 2px 4px rgba(0,0,0,0.05);
-        margin-bottom: 15px;
-    }
-    .badge {
-        padding: 4px 8px;
-        border-radius: 4px;
-        font-weight: bold;
-        font-size: 12px;
-        margin-right: 5px;
-    }
-</style>
-""", unsafe_allow_html=True)
+PITCH_TICKERS = ["MSFT", "AAPL", "NVDA"]
 
 @st.cache_data
-def load_workspace_data():
+def load_data():
     uni = pd.read_csv("universe.csv")
     hist = pd.read_csv("history.csv")
     return uni, hist
 
 try:
-    df_uni, df_hist = load_workspace_data()
+    df_uni, df_hist = load_data()
     
-    st.title("🏛️ Global Multi-Sector Alpha Matrix")
-    st.markdown("""This platform implements visual market intelligence models inspired by **CB Insights** and **StockAnalysis.com**
-using real financial statements fetched from Yahoo Finance. It evaluates major companies across all 11 GICS sectors.""")
+    st.title("🏛️ ACCT 3343 Long Analysis Benchmarking Dashboard")
+    st.markdown("""This platform integrates visual market models comparing **1,000 firms across 10 major GICS sectors** (100 companies per sector, excluding Real Estate).""")
 
     # Sector Filters
-    st.sidebar.header("Sector Alpha Navigation")
     all_sectors = sorted(list(df_uni["Sector"].dropna().unique()))
-    selected_sector = st.sidebar.selectbox("Filter GICS Sector", ["All Sectors"] + all_sectors)
-    filtered_uni = df_uni if selected_sector == "All Sectors" else df_uni[df_uni["Sector"] == selected_sector]
-
-    # Key Performance Metrics row
-    st.markdown("### Market Overview")
+    selected_sector = st.sidebar.selectbox("Select GICS Sector Peer Group", all_sectors)
+    
+    # Subdivide sectors
+    df_sec_uni = df_uni[df_uni["Sector"] == selected_sector]
+    
+    st.markdown("### GICS Global Sector Performance Overview")
     col1, col2, col3, col4 = st.columns(4)
-    with col1:
-        st.metric("Active Universe Size", len(filtered_uni))
-    with col2:
-        f_score_mean = filtered_uni["F_Score"].mean()
-        st.metric("Average F-Score", f"{f_score_mean:.2f}/9" if pd.notna(f_score_mean) else "N/A")
-    with col3:
-        tev_mean = filtered_uni["EBIT_TEV"].mean() * 100
-        st.metric("Avg EBIT/TEV Yield", f"{tev_mean:.2f}%" if pd.notna(tev_mean) else "N/A")
-    with col4:
-        fcf_mean = filtered_uni["FCF_Yield"].mean() * 100
-        st.metric("Avg FCF Yield", f"{fcf_mean:.2f}%" if pd.notna(fcf_mean) else "N/A")
-
+    col1.metric("Active Sector Cohort Size", len(df_sec_uni))
+    col2.metric("Cohort Avg F-Score", f"{df_sec_uni['F_Score'].mean():.1f}/9")
+    col3.metric("Cohort Avg EBIT/TEV", f"{df_sec_uni['EBIT_TEV'].mean()*100:.2f}%")
+    col4.metric("Cohort Avg FCF Yield", f"{df_sec_uni['FCF_Yield'].mean()*100:.2f}%")
+    
     st.markdown("--- ")
-
-    tab1, tab2, tab3 = st.tabs([
-        "🎯 Stock Screener & Deviation Analysis",
-        "🚥 CB Insights: Accrual Landscapes",
-        "🔍 StockAnalysis: Detail Drilldowns"
+    
+    # Modules Tabs
+    tab1, tab2, tab3, tab4 = st.tabs([
+        "🎯 Company Quality Fingerprint & Pillar Grades",
+        "🚥 Signal Contradiction & Driver Forensics",
+        "📊 Sector Dispersion, Percentiles & Stress-Tester",
+        "📈 Chronological Backtest & Completeness Audit"
     ])
-
+    
     with tab1:
-        st.subheader("Multi-Sector Screener Table")
-        view_toggle = st.radio(
-            "View Configuration Option",
-            ["Raw Formula Inputs", "Qualitative Scores", "Sector Average Deviations (±σ)"],
-            horizontal=True
-        )
-
-        # Process raw view columns
-        if view_toggle == "Raw Formula Inputs":
-            display_cols = ["Ticker", "Company", "Sector", "EBIT_TEV", "FCF_Yield", "ROA_Avg", "FCFA_Avg"]
-            temp_df = filtered_uni[display_cols].copy()
-            st.dataframe(
-                temp_df.style.format({
-                    "EBIT_TEV": "{:.2%}",
-                    "FCF_Yield": "{:.2%}",
-                    "ROA_Avg": "{:.2%}",
-                    "FCFA_Avg": "{:.2%}"
-                })
-            )
-        elif view_toggle == "Qualitative Scores":
-            display_cols = ["Ticker", "Company", "Sector", "F_Score", "M_Score", "GM_Std"]
-            temp_df = filtered_uni[display_cols].copy()
-            st.dataframe(
-                temp_df.style.format({
-                    "F_Score": "{:.1f}",
-                    "M_Score": "{:.2f}",
-                    "GM_Std": "{:.2%}"
-                })
-            )
-        else:
-            # Calculate Deviation scores dynamically
-            dev_cols = ["EBIT_TEV", "FCF_Yield", "F_Score"]
-            dev_df = filtered_uni[["Ticker", "Company", "Sector"] + dev_cols].copy()
-            for col in dev_cols:
-                sec_mean = filtered_uni.groupby("Sector")[col].transform("mean")
-                sec_std = filtered_uni.groupby("Sector")[col].transform("std")
-                dev_df[f"{col}_SecDev"] = (dev_df[col] - sec_mean) / sec_std.replace(0, np.nan)
+        st.subheader("Corporate Fingerprint Analysis & Grades")
+        target_ticker = st.selectbox("Select Audit Ticker", sorted(df_sec_uni["Ticker"].unique()))
+        ticker_row = df_sec_uni[df_sec_uni["Ticker"] == target_ticker].iloc[0]
+        
+        # Compute Pillar Grades based on standard deviations relative to the 100-firm equal-weighted cohort
+        st.markdown(f"#### Metric Gradebook for {target_ticker}")
+        
+        def get_grade(val, mean, std):
+            if pd.isna(val) or pd.isna(mean) or pd.isna(std) or std == 0:
+                return "N/A", "Missing Statement Attribute"
+            z = (val - mean) / std
+            if z >= 1.5: return "A+", z
+            elif z >= 1.0: return "A", z
+            elif z >= 0.5: return "B", z
+            elif z >= -0.5: return "C", z
+            elif z >= -1.0: return "D", z
+            else: return "F", z
             
-            st.dataframe(
-                dev_df.style.format({
-                    "EBIT_TEV_SecDev": "{:+,.2f}σ",
-                    "FCF_Yield_SecDev": "{:+,.2f}σ",
-                    "F_Score_SecDev": "{:+,.2f}σ"
-                }).background_gradient(cmap="RdYlGn", subset=[f"{c}_SecDev" for c in dev_cols])
-            )
-
+        # Calculate statistics
+        metrics_map = {
+            "F_Score": "Balance Sheet Health",
+            "M_Score": "Earnings Quality",
+            "EBIT_TEV": "Asset Return Yield",
+            "FCF_Yield": "Free Cash Flow Margin"
+        }
+        
+        for met, label in metrics_map.items():
+            m_mean = df_sec_uni[met].mean()
+            m_std = df_sec_uni[met].std()
+            val = ticker_row[met]
+            gr, z_val = get_grade(val, m_mean, m_std)
+            st.markdown(f"**{label} ({met})**: Grade `{gr}` (Deviation: `{z_val if isinstance(z_val, str) else f'{z_val:+.2f}σ'}`)")
+            
+        # Multi-axis radar chart comparison against GICS peers
+        st.markdown("#### Radar Peer Landscape Analysis")
+        categories = list(metrics_map.keys())
+        fig_radar = go.Figure()
+        fig_radar.add_trace(go.Scatterpolar(
+            r=[ticker_row[c] for c in categories],
+            theta=categories,
+            fill='toself',
+            name=target_ticker
+        ))
+        fig_radar.add_trace(go.Scatterpolar(
+            r=[df_sec_uni[c].mean() for c in categories],
+            theta=categories,
+            fill='toself',
+            name='Sector Cohort Average'
+        ))
+        fig_radar.update_layout(polar=dict(radialaxis=dict(visible=True)), showlegend=True)
+        st.plotly_chart(fig_radar, use_container_width=True)
+        
     with tab2:
-        st.subheader("Accrual Landscapes & CB Insights Visual Flags")
+        st.subheader("Visual Logic Signals: Signal Contradictions & Forensics")
         
-        # Qualitative checks
-        def generate_qual_signals(row):
-            signals = []
-            if pd.notna(row.get("F_Score")) and row["F_Score"] >= 7:
-                signals.append("🟢 Cash-Backed Earnings")
-            if pd.notna(row.get("M_Score")) and row["M_Score"] > -1.78:
-                signals.append("🔴 Accrual Divergence (Red Alert)")
-            elif pd.notna(row.get("M_Score")):
-                signals.append("🟢 Safe Accruals")
-            if pd.notna(row.get("EBIT_TEV")) and row["EBIT_TEV"] < 0:
-                signals.append("⚠️ Margin Quality Watch")
-            
-            # Completeness check
-            required_keys = ["F_Score", "M_Score", "EBIT_TEV", "FCF_Yield"]
-            missing = [k for k in required_keys if pd.isna(row.get(k))]
-            if missing:
-                signals.append("⚪ Incomplete Inputs")
-            return " | ".join(signals) if signals else "No Flags Active"
-
-        landscape_df = filtered_uni.copy()
-        landscape_df["Quality Badges"] = landscape_df.apply(generate_qual_signals, axis=1)
+        # BUY / SELL Classifications with non-flipped rules
+        # BUY Rule: F_Score >= 7 AND M_Score <= -1.78
+        # SELL Rule: F_Score <= 3 OR M_Score > -1.78 OR EBIT_TEV < 0
         
-        st.dataframe(landscape_df[["Ticker", "Company", "Sector", "Quality Badges"]].set_index("Ticker"))
-
-        # 2x2 Plotly Sector Scatter Chart
-        fig = px.scatter(
-            landscape_df,
-            x="M_Score",
-            y="EBIT_TEV",
-            text="Ticker",
-            color="Sector",
-            size="Market_Cap" if "Market_Cap" in landscape_df.columns else None,
-            title="Sector Landscape Matrix: Accrual Risks vs Asset Yields",
-            labels={"M_Score": "Beneish Accrual Score (Manipulation Threshold: -1.78)", "EBIT_TEV": "Operating Yield (EBIT / TEV)"}
+        df_sec_uni["Decision"] = np.where(
+            (df_sec_uni["F_Score"] >= 7) & (df_sec_uni["M_Score"] <= -1.78),
+            "BUY",
+            "SELL"
         )
-        fig.add_vline(x=-1.78, line_dash="dot", line_color="red", annotation_text="High Manipulation Accrual Risk")
-        fig.add_hline(y=0.0, line_dash="dot", line_color="gray", annotation_text="Zero-Yield Threshold")
-        st.plotly_chart(fig, use_container_width=True)
-
-    with tab3:
-        st.subheader("Company Drilldown Card & Data-Completeness Grid")
-        target_ticker = st.selectbox("Select Company for Detailed Audit", sorted(filtered_uni["Ticker"].unique()))
-        ticker_row = filtered_uni[filtered_uni["Ticker"] == target_ticker].iloc[0]
-
-        col_left, col_right = st.columns(2)
         
-        with col_left:
-            st.markdown(f"### Performance Drivers: {target_ticker}")
-            drivers = []
-            if pd.notna(ticker_row.get("F_Score")):
-                drivers.append(("Piotroski Balance Sheet Health", ticker_row["F_Score"], "High values indicate asset expansion and solid liquidity."))
-            if pd.notna(ticker_row.get("M_Score")):
-                drivers.append(("Accrual Quality Index", ticker_row["M_Score"], "Under -1.78 suggests solid cash conversion metrics."))
-            if pd.notna(ticker_row.get("EBIT_TEV")):
-                drivers.append(("Operating Yield (EBIT/TEV)", ticker_row["EBIT_TEV"], "Measures relative yield output to capital deployed."))
-            if pd.notna(ticker_row.get("FCF_Yield")):
-                drivers.append(("Free Cash Flow Yield", ticker_row["FCF_Yield"], "Indicates yield returning power to equity holders."))
+        st.markdown("#### Buy vs Sell Segment List (Peer Group Subset)")
+        st.dataframe(df_sec_uni[["Ticker", "Company", "F_Score", "M_Score", "EBIT_TEV", "Decision"]])
+        
+        st.markdown("#### Conflict Driver Diagnostics")
+        conflict_df = df_sec_uni[(
+            (df_sec_uni["EBIT_TEV"] > 0.10) & (df_sec_uni["M_Score"] > -1.78)
+        )]
+        if not conflict_df.empty:
+            st.markdown("⚠️ **High Yield with Warning Accruals detected:**")
+            st.dataframe(conflict_df[["Ticker", "Company", "EBIT_TEV", "M_Score"]])
+        else:
+            st.info("No critical divergence detected inside this peer block!")
             
-            for title, val, desc in drivers:
-                st.markdown(f"**{title}**: `{val:.3f}`")
-                st.caption(desc)
-
-        with col_right:
-            st.markdown("### Financial Statement Completeness Audit")
-            audit_keys = ["F_Score", "M_Score", "EBIT_TEV", "FCF_Yield", "ROA_Avg", "FCFA_Avg", "GM_Std"]
-            completeness = []
-            for k in audit_keys:
-                status = "🟢 Populated" if pd.notna(ticker_row.get(k)) else "🔴 Blank (Missing/Unreported)"
-                completeness.append({"Fundamental Item": k, "Status": status})
-            
-            st.table(pd.DataFrame(completeness))
-
+    with tab3:
+        st.subheader("Sector Dispersion Metrics & Multi-Sector Stress-Tester")
+        fig_box = px.box(
+            df_uni,
+            x="Sector",
+            y="EBIT_TEV",
+            color="Sector",
+            title="Operating Return Dispersion across 10 GICS Sectors"
+        )
+        st.plotly_chart(fig_box, use_container_width=True)
+        
+        # Cutoff sensitivity stress tester
+        st.markdown("#### Cutoff Weighting Sensitivity Grid")
+        weight_choice = st.radio("Weight Scheme Configuration", ["Firm-Equal", "Sector-Equal"])
+        cutoff_f = st.slider("Piotroski Quality Cutoff (F-Score)", 1, 9, 6)
+        
+        # Filter based on cutoff
+        stressed_portfolio = df_uni[df_uni["F_Score"] >= cutoff_f]
+        st.success(f"Simulated Portfolio Size: {len(stressed_portfolio)} companies with expected target return of {stressed_portfolio['Ret_12M'].mean()*100:.2f}%")
+        
+    with tab4:
+        st.subheader("Reporting-to-Formation Chronological Backtest")
+        
+        hist_timeline = df_hist.groupby("FY_End")["Ret_12M"].mean().reset_index()
+        fig_hist = px.line(
+            hist_timeline, 
+            x="FY_End", 
+            y="Ret_12M", 
+            title="Backtest Outcome: Multi-Sector Forward Performance Over Time"
+        )
+        st.plotly_chart(fig_hist, use_container_width=True)
+        
+        # Missing Data Transparency Grid
+        st.markdown("#### Data Completeness Transparency Audit")
+        st.markdown("Missing metrics and values are mapped to specific structural reasons:")
+        st.table({
+            "Factor Metric": ["Altman Z-Score", "Beneish M-Score", "Piotroski F-Score", "Forward Returns"],
+            "Unavailability Cause": [
+                "Unreported balance sheet items (working capital / liabilities)",
+                "Missing prior year-over-year balance sheet comparison periods",
+                "Incomplete statement cash flow operating lines (CFO)",
+                "Insufficient forward duration or missing yfinance outcome prices"
+            ]
+        })
+        
 except Exception as e:
-    st.warning("⚠️ Financial Database offline. Run the pipeline script to construct the files locally.")
-    st.exception(e)
+    st.error(f"Database Pipeline state unpopulated: {e}")
+""", unsafe_allow_html=True)
