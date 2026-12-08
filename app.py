@@ -21,8 +21,8 @@ st.set_page_config(page_title="Alpha Matrix | ACCT 3343", page_icon="◆", layou
 BLUE, CYAN, VIOLET = "#2F7BFF", "#19D3FF", "#7C5CFF"
 RED, GREEN, AMBER, MUTED, GRID = "#FF4D6A", "#22D39A", "#FFB020", "#8A97B8", "#141C33"
 RISK_SCALE = [[0, CYAN], [0.5, "#4B45C9"], [1, RED]]
-RISK_CMAP = LinearSegmentedColormap.from_list("risk", ["#0B1A3A", "#4B2C8F", RED])
-GOOD_CMAP = LinearSegmentedColormap.from_list("good", ["#0B1A3A", "#0F5FBF", CYAN])
+RISK_CMAP = LinearSegmentedColormap.from_list("risk", ["#0F4D38", "#7A5A10", "#A3213A"])
+GOOD_CMAP = LinearSegmentedColormap.from_list("good", ["#A3213A", "#7A5A10", "#0F4D38"])
 
 st.markdown("""
 <style>
@@ -96,7 +96,7 @@ p, li, label, span {color: #C7D2EA;}
 .vs th {text-align:left; color:#6F7C9E; font-size:0.68rem; letter-spacing:0.12em; text-transform:uppercase; padding:8px 10px; border-bottom:1px solid #1A2440;}
 .vs td {padding:9px 10px; border-bottom:1px solid #141C33; color:#C7D2EA; font-family:'JetBrains Mono', monospace;}
 .vs td.lab {font-family:'Inter', sans-serif; color:#8A97B8;}
-.vs td.win {color:#19D3FF; font-weight:600; background: rgba(25,211,255,0.07);}
+.vs td.win {color:#22D39A; font-weight:600; background: rgba(34,211,154,0.09);}
 
 .badge {display:inline-block; padding:3px 10px; border-radius:3px; font-family:'JetBrains Mono', monospace; font-size:0.74rem; letter-spacing:0.1em; font-weight:600;}
 .b-sell {background:rgba(255,77,106,0.14); color:#FF8DA0; border:1px solid #5A1F2C;}
@@ -403,11 +403,11 @@ with tabs[1]:
                 mode="gauge+number", value=float(np.clip(m, -6, 2)), number=dict(valueformat=".2f"),
                 title=dict(text="Beneish M-Score"),
                 gauge=dict(axis=dict(range=[-6, 2]), bar=dict(color="#F4F7FF", thickness=0.25), bgcolor="rgba(0,0,0,0)",
-                           steps=[dict(range=[-6, -2.22], color="#0B3B5C"), dict(range=[-2.22, -1.78], color="#4B3B8F"),
+                           steps=[dict(range=[-6, -2.22], color="#0F4D38"), dict(range=[-2.22, -1.78], color="#7A5A10"),
                                   dict(range=[-1.78, 2], color="#7A1F3A")],
                            threshold=dict(line=dict(color=AMBER, width=4), value=P["m_thr"]))))
             show(fig, 400)
-            st.caption("Blue: unlikely manipulator · violet: grey zone · red: likely. Amber line = your threshold.")
+            st.caption("Green: unlikely manipulator · amber: grey zone · red: likely. Amber line = your threshold.")
     with g3:
         fs = r["F_Score"]
         st.markdown(f"**Piotroski F-Score: {'–' if pd.isna(fs) else int(fs)} / 9**")
@@ -454,7 +454,7 @@ with tabs[1]:
 
 # =============================================================== TAB 3: HEAD-TO-HEAD
 with tabs[2]:
-    note("Compare two companies", "Pick any two companies. Cells in cyan mark the better value on each measure "
+    note("Compare two companies", "Pick any two companies. Cells in green mark the better value on each measure "
          "(higher is better except for the M-Score and the risk scores, where lower is better).")
     tl = sorted(scored["Ticker"].unique())
     ca, cb = st.columns(2)
@@ -486,10 +486,14 @@ with tabs[2]:
         body += f"<tr><td class='lab'>{lab}</td><td class='{wa}'>{fmt(va, f)}</td><td class='{wb}'>{fmt(vb, f)}</td></tr>"
     st.markdown(f"<table class='vs'><tr><th>Measure</th><th>{ta}</th><th>{tb}</th></tr>{body}</table>", unsafe_allow_html=True)
     st.write("")
+    # green = lower composite risk, red = higher; neutral if tied or unscored
+    ka, kb = ra["Composite"], rb["Composite"]
+    col_a, col_b = (GREEN, RED) if ka < kb else (RED, GREEN) if kb < ka else (BLUE, MUTED)
+    st.caption("Chart colours: green has the lower composite risk score, red the higher.")
     d1, d2 = st.columns(2)
     with d1:
         fig = go.Figure()
-        for t_, rr, colr in ((ta, ra, RED), (tb, rb, CYAN)):
+        for t_, rr, colr in ((ta, ra, col_a), (tb, rb, col_b)):
             fig.add_trace(go.Bar(x=sc.PILLARS, y=[rr[p_] for p_ in sc.PILLARS], name=t_, marker_color=colr))
         fig.update_layout(barmode="group", title="Risk pillars (lower is safer)", yaxis=dict(range=[0, 100]))
         show(fig, 380)
@@ -498,7 +502,7 @@ with tabs[2]:
             pp = prices[[ta, tb]].dropna()
             pp = pp.loc[pp.index >= pp.index.max() - pd.DateOffset(years=3)]
             fig = go.Figure()
-            for t_, colr in ((ta, RED), (tb, CYAN)):
+            for t_, colr in ((ta, col_a), (tb, col_b)):
                 fig.add_trace(go.Scatter(x=pp.index, y=pp[t_] / pp[t_].iloc[0] * 100, name=t_, line=dict(color=colr, width=2.5)))
             fig.update_layout(title="Price performance, last 3 years (rebased to 100)")
             show(fig, 380)
@@ -750,6 +754,16 @@ with tabs[4]:
 
 # =============================================================== TAB 6: METHOD AND DATA AUDIT
 with tabs[5]:
+    note("Why 9 of the 11 GICS sectors?",
+         "<b>Financials and Real Estate are excluded</b> because these models were not designed for them.<br><br>"
+         "<b>Example (hypothetical bank):</b> market value $20B, debt $60B, cash $70B. "
+         "TEV = 20 + 60 - 70 = <b>$10B</b>. With $3B of EBIT, EBIT/TEV is <b>30%</b> and the bank looks very cheap. "
+         "But that cash and debt are part of its daily business, not spare cash and ordinary financing, so the yield misleads. "
+         "Banks also often lack current assets, current liabilities and gross profit, which the M-Score and F-Score need.<br><br>"
+         "<b>Real Estate:</b> REITs carry large property depreciation and routinely fund property with debt and new shares, "
+         "so EBIT and the leverage and dilution tests can paint a distorted picture.<br><br>"
+         "<b>What this did:</b> the screen covers 9 sectors, up to 100 companies each (up to 900), "
+         "and these two sectors do not affect any percentile ranking or backtest.", "warn")
     section("Methodology", "Four pillars from Quantitative Value")
     m1, m2 = st.columns(2)
     with m1:

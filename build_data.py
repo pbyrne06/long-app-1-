@@ -37,32 +37,53 @@ SLEEP = 1.0               # seconds between NEW downloads (free Yahoo tier rate-
 STRICT_NAN = True         # True = metric is NaN if ANY required input is missing
 CACHE_DIR = "cache"
 
-# Financials & REITs are left out on purpose: debt is their raw material, so M-Score / F-Score / TEV mislead.
-UNIVERSE = {
-    "Technology": ["MSFT", "AAPL", "NVDA", "AVGO", "ORCL", "CRM", "ADBE", "CSCO", "AMD", "QCOM",
-                   "TXN", "INTC", "AMAT", "MU", "LRCX", "ADI", "PANW", "SNPS", "CDNS", "NXPI",
-                   "KLAC", "APH", "MSI", "FTNT", "ROP", "MCHP", "ADSK", "NOW", "INTU", "ANET"],
-    "Healthcare": ["UNH", "JNJ", "LLY", "ABBV", "MRK", "TMO", "PFE", "ABT", "DHR", "BMY",
-                   "AMGN", "ISRG", "CVS", "CI", "SYK", "GILD", "ELV", "VRTX", "BDX", "MCK",
-                   "BSX", "EW", "MDT", "ZBH", "REGN", "HCA", "IDXX", "A", "MTD", "WAT"],
-    "Consumer Discretionary": ["AMZN", "TSLA", "HD", "MCD", "NKE", "LOW", "SBUX", "TJX", "BKNG", "CMG",
-                               "F", "GM", "ORLY", "AZO", "ROST", "MAR", "HLT", "YUM", "DHI", "LEN",
-                               "PHM", "EBAY", "LVS", "RCL", "CCL", "ULTA", "BBY", "DRI", "TSCO", "POOL"],
-    "Consumer Staples": ["PG", "KO", "PEP", "WMT", "COST", "PM", "MDLZ", "CL", "MO", "KDP",
-                         "GIS", "KHC", "HSY", "SYY", "ADM", "KMB", "KR", "STZ", "CHD", "CLX",
-                         "MNST", "TSN", "CAG", "SJM", "HRL"],
-    "Industrials": ["CAT", "HON", "UNP", "GE", "UPS", "LMT", "RTX", "DE", "CSX", "WM",
-                    "FDX", "NSC", "ETN", "EMR", "ITW", "PH", "NOC", "GD", "BA", "CMI",
-                    "PCAR", "ROK", "FAST", "CTAS", "RSG", "ODFL", "JCI", "CARR", "OTIS", "GWW"],
-    "Energy": ["XOM", "CVX", "COP", "EOG", "SLB", "OXY", "MPC", "PSX", "VLO", "HAL",
-               "DVN", "FANG", "BKR", "KMI", "WMB", "OKE", "CTRA", "EQT", "APA", "TRGP"],
-    "Communication Services": ["GOOGL", "META", "DIS", "NFLX", "CMCSA", "T", "VZ", "TMUS", "CHTR", "EA",
-                               "TTWO", "OMC", "LYV", "FOXA", "WBD"],
-    "Materials": ["LIN", "APD", "FCX", "SHW", "ECL", "NEM", "DD", "DOW", "PPG", "NUE",
-                  "VMC", "MLM", "CTVA", "ALB", "STLD", "IFF", "LYB", "CF", "MOS", "PKG"],
-    "Utilities": ["NEE", "SO", "DUK", "D", "AEP", "SRE", "EXC", "XEL", "PEG", "WEC",
-                  "ED", "EIX", "PCG", "ETR", "AEE", "CMS", "DTE", "FE", "PPL", "ES"],
+PER_SECTOR = 100
+# GICS sector name -> Yahoo Finance sector name. Financials and Real Estate are left out on
+# purpose: M-Score / F-Score / TEV are missing or misleading for them.
+SECTORS = {
+    "Information Technology": "Technology", "Health Care": "Healthcare",
+    "Consumer Discretionary": "Consumer Cyclical", "Consumer Staples": "Consumer Defensive",
+    "Industrials": "Industrials", "Energy": "Energy",
+    "Communication Services": "Communication Services", "Materials": "Basic Materials",
+    "Utilities": "Utilities",
 }
+
+
+def build_universe():
+    """Largest US-listed, USD-reporting companies per sector, from Yahoo's screener.
+    The list is saved so that re-runs use the same tickers."""
+    path = "ticker_list.json"
+    if os.path.exists(path):
+        with open(path) as f:
+            return {k: v for k, v in json.load(f).items() if k in SECTORS}
+    out, seen = {}, set()
+    for gics, yahoo in SECTORS.items():
+        q = yf.EquityQuery("and", [
+            yf.EquityQuery("eq", ["sector", yahoo]),
+            yf.EquityQuery("is-in", ["exchange", "NMS", "NYQ", "NGM", "NCM", "ASE"])])
+        picks, offset = [], 0
+        while len(picks) < PER_SECTOR:
+            quotes = yf.screen(q, offset=offset, size=250, sortField="intradaymarketcap",
+                               sortAsc=False).get("quotes", [])
+            if not quotes:
+                break
+            for x in quotes:
+                name = x.get("longName") or x.get("shortName") or x["symbol"]
+                if (x.get("quoteType", "EQUITY") != "EQUITY" or name in seen   # one share class only
+                        or x.get("financialCurrency", "USD") != "USD"):        # avoid currency mismatch
+                    continue
+                seen.add(name)
+                picks.append(x["symbol"])
+                if len(picks) == PER_SECTOR:
+                    break
+            offset += 250
+            time.sleep(SLEEP)
+        print(f"  {gics}: {len(picks)} tickers")
+        out[gics] = picks
+    with open(path, "w") as f:
+        json.dump(out, f)
+    return out
+
 
 # --------------------------------------------------------------------------
 # SMALL HELPERS
@@ -234,6 +255,15 @@ def valuation(c, mcap):
 # STEP 3: prices
 # --------------------------------------------------------------------------
 def download_prices(symbols):
+    """Download in batches of 100 to reduce rate-limit failures."""
+    parts = []
+    for k in range(0, len(symbols), 100):
+        parts.append(_download_batch(symbols[k:k + 100]))
+        time.sleep(5)
+    return pd.concat(parts, axis=1).sort_index()
+
+
+def _download_batch(symbols):
     start = pd.Timestamp.today().normalize() - pd.DateOffset(years=5, months=6)
     raw = yf.download(symbols, start=start, auto_adjust=True, progress=False, threads=True)
     px = raw["Close"] if isinstance(raw.columns, pd.MultiIndex) else raw
@@ -327,7 +357,8 @@ def fetch_raw(symbol, retries=4):
 
 def main():
     pairs, seen = [], set()
-    for sector, tks in UNIVERSE.items():
+    universe_map = build_universe()
+    for sector, tks in universe_map.items():
         for tk in tks:
             if tk in PITCH_TICKERS or tk in seen:
                 continue
@@ -335,7 +366,7 @@ def main():
             pairs.append((sector, tk))
     if MAX_TICKERS:
         pairs = pairs[:MAX_TICKERS]
-    print(f"Universe: {len(pairs)} tickers across {len(UNIVERSE)} sectors (pitch tickers excluded: {PITCH_TICKERS})")
+    print(f"Universe: {len(pairs)} tickers across {len(universe_map)} sectors (pitch tickers excluded: {PITCH_TICKERS})")
 
     print("Downloading prices ...")
     px = download_prices([t for _, t in pairs] + [BENCHMARK])
